@@ -1,0 +1,39 @@
+# Dockerfile.java-standard (image standard, non distroless)
+
+# ===================================
+# ÉTAPE 1 : BUILD SÉCURISÉ AVEC MAVEN
+# ===================================
+FROM maven:3.9.9-eclipse-temurin-21 AS builder
+
+WORKDIR /app
+
+# Copier le POM pour optimiser le cache des dépendances
+COPY pom.xml ./
+
+# Télécharger les dépendances avec cache sécurisé
+RUN mvn dependency:go-offline -B --batch-mode --no-transfer-progress
+
+# Copier le code source
+COPY src ./src
+
+# Build de l'application avec sécurité renforcée
+RUN mvn clean package -DskipTests -B --batch-mode --no-transfer-progress \
+    -Dmaven.test.skip=true \
+    -Dmaven.javadoc.skip=true \
+    -Dmaven.source.skip=true
+
+# ===================================
+# ÉTAPE 2 : IMAGE JRE STANDARD
+# ===================================
+FROM eclipse-temurin:21-jre
+
+WORKDIR /app
+
+# Copier uniquement le JAR depuis le builder
+COPY --from=builder /app/target/*.jar /app/application.jar
+
+# Exposer le port HTTP (par défaut Spring Boot/Quarkus/...)
+EXPOSE 8080
+
+# Lancer le JAR avec le JRE standard (commande la plus basique et compatible)
+CMD ["java", "-jar", "application.jar"]
